@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrackBack — Music Timeline Party Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #090714;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .vinyl-spin {
+      animation: spinSlow 6s linear infinite;
+    }
+    .vinyl-paused {
+      animation-play-state: paused;
+    }
+
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55); border-color: rgba(251, 191, 36, 0.95); }
+      50% { box-shadow: 0 0 22px 4px rgba(251, 191, 36, 0.35); border-color: rgba(245, 158, 11, 1); }
+    }
+    .pulse-locked {
+      animation: pulseAmber 1.6s ease-in-out infinite;
+    }
+
+    @keyframes cardRevealFlip {
+      0% { transform: rotateY(90deg) scale(0.92); opacity: 0.4; }
+      100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+    }
+    .animate-reveal {
+      animation: cardRevealFlip 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .glass-panel {
+      background: rgba(24, 19, 44, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(168, 85, 247, 0.22);
+    }
+
+    .timeline-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .timeline-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 999px;
+    }
+    .timeline-scroll::-webkit-scrollbar-thumb {
+      background: rgba(168, 85, 247, 0.45);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-purple-950/60 via-slate-950 to-[#070510] text-zinc-100">
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed top-6 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-full max-w-[92vw] sm:max-w-md px-2"></div>
+
+  <!-- Global Audio Element -->
+  <audio id="audio-player" preload="none" playsinline></audio>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 glass-panel border-b border-purple-500/20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-purple-500/30 shrink-0">
+          <i class="fa-solid fa-record-vinyl text-white text-lg"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-lg sm:text-xl font-black tracking-tight bg-gradient-to-r from-white via-purple-200 to-cyan-200 bg-clip-text text-transparent truncate">
+            TrackBack
+            <span id="app-version-badge" class="ml-1.5 px-1.5 py-0.5 rounded-md bg-white/10 border border-white/15 text-[9px] font-bold text-purple-200 tracking-normal align-middle">v7.2 &bull; 2026-12-28 13:14</span>
+          </h1>
+          <p id="header-subtitle" class="text-[10px] sm:text-xs text-purple-300/80 font-medium truncate">
+            Music Timeline Party Game
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="header-region-pill" class="px-2.5 py-1.5 rounded-xl bg-purple-600/25 border border-purple-400/40 text-purple-200 text-[11px] font-black uppercase tracking-wider">
+          CA
+        </span>
+        <button type="button" id="open-custom-songs-btn" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-zinc-200 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-plus text-cyan-400"></i>
+          <span class="hidden sm:inline">Custom Songs</span>
+          <span id="custom-songs-badge" class="hidden px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px]">0</span>
+        </button>
+        <button type="button" id="header-home-btn" class="hidden px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-zinc-200 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-house text-purple-400"></i>
+          <span class="hidden sm:inline">Setup</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 sm:py-8">
+
+    <!-- ==================== SETUP SCREEN ==================== -->
+    <section id="screen-setup" class="space-y-6">
+      <div class="text-center max-w-2xl mx-auto space-y-2">
+        <span id="setup-hero-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-400/30 text-purple-300 text-[11px] font-bold uppercase tracking-wider">
+          <i class="fa-solid fa-music"></i> Dynamic Hit Pool
+        </span>
+        <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">
+          Build Your Musical Timeline
+        </h2>
+        <p class="text-xs sm:text-sm text-zinc-400">
+          Pass the device around or play solo. Listen to 30-second previews, lock mystery tracks face-down on your timeline, and steal the spotlight!
+        </p>
+      </div>
+
+      <div class="glass-panel rounded-3xl p-5 sm:p-7 space-y-6 shadow-2xl shadow-purple-950/30">
+
+        <!-- 1. Game Mode -->
+        <div class="space-y-2.5">
+          <label class="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
+            <i class="fa-solid fa-gamepad text-purple-400"></i> Game Mode
+          </label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-mode="passplay" class="mode-btn px-4 py-3 rounded-2xl text-left transition flex items-center gap-2.5 bg-purple-600 border border-purple-400 text-white shadow-lg shadow-purple-500/30">
+              <i class="fa-solid fa-users text-base"></i>
+              <div>
+                <div class="text-xs font-bold">Pass &amp; Play</div>
+                <div class="text-[10px] opacity-80">2–10 Players</div>
+              </div>
+            </button>
+            <button type="button" data-mode="solo" class="mode-btn px-4 py-3 rounded-2xl text-left transition flex items-center gap-2.5 bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10">
+              <i class="fa-solid fa-user text-base"></i>
+              <div>
+                <div class="text-xs font-bold">Solo</div>
+                <div class="text-[10px] opacity-80">1 Player</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Decade Filter Chips -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <label class="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
+              <i class="fa-solid fa-compact-disc text-cyan-400"></i> Music Era / Decades
+            </label>
+            <div class="flex items-center gap-2">
+              <button type="button" id="decades-select-all-btn" class="text-[11px] font-bold text-purple-300 hover:text-purple-200 underline">Select All</button>
+              <span class="text-zinc-600 text-xs">&bull;</span>
+              <button type="button" id="decades-clear-btn" class="text-[11px] font-bold text-zinc-400 hover:text-zinc-200 underline">Clear</button>
+              <span id="setup-song-count-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
+                0 tracks
+              </span>
+              <button type="button" id="rebuild-catalog-btn" class="px-2.5 py-1 rounded-full bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/40 text-purple-200 text-[10px] font-bold transition flex items-center gap-1">
+                <i class="fa-solid fa-arrows-rotate"></i> Rebuild Library
+              </button>
+            </div>
+          </div>
+          <div id="setup-decade-chips" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- 3. Cards to Win -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <label class="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
+              <i class="fa-solid fa-trophy text-amber-400"></i> Cards to Win
+            </label>
+            <span class="text-[11px] font-semibold text-purple-300">
+              Start with <strong class="text-white">1 token</strong> &bull; Trade <strong class="text-white">5 tokens</strong> for a card
+            </span>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button type="button" data-target="5" class="target-btn py-3 rounded-2xl text-center text-sm font-black transition bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10">5</button>
+            <button type="button" data-target="8" class="target-btn py-3 rounded-2xl text-center text-sm font-black transition bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10">8</button>
+            <button type="button" data-target="10" class="target-btn py-3 rounded-2xl text-center text-sm font-black transition bg-purple-600 border border-purple-400 text-white shadow-lg shadow-purple-500/30">10</button>
+          </div>
+        </div>
+
+        <!-- 4. Players -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <label class="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
+              <i class="fa-solid fa-user-group text-fuchsia-400"></i> Players
+            </label>
+            <button type="button" id="add-player-btn" class="px-3 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/40 text-purple-200 text-xs font-bold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-user-plus"></i> Add Player
+            </button>
+          </div>
+          <div id="players-list-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Start Button -->
+        <div class="pt-2">
+          <button type="button" id="start-game-btn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-cyan-600 hover:from-purple-500 hover:via-fuchsia-500 hover:to-cyan-500 text-white text-base font-black tracking-wide shadow-xl shadow-purple-600/30 transition transform active:scale-[0.99] flex items-center justify-center gap-2.5">
+            <i class="fa-solid fa-play"></i>
+            START TRACKBACK
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GAMEPLAY SCREEN ==================== -->
+    <section id="screen-game" class="hidden space-y-5">
+
+      <!-- Scoreboard Strip -->
+      <div class="glass-panel rounded-2xl p-3 sm:p-4">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-2">
+            <i class="fa-solid fa-crown text-amber-400"></i>
+            <span id="game-progress-label">First to 10 cards wins</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="open-adjust-tokens-btn" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-coins"></i> Adjust Tokens
+            </button>
+            <div class="text-[11px] font-semibold text-zinc-400">
+              Deck: <span id="deck-remaining-count" class="text-white font-bold">0</span> left
+            </div>
+          </div>
+        </div>
+        <div id="scoreboard-strip" class="flex gap-2 overflow-x-auto pb-1 timeline-scroll"></div>
+      </div>
+
+      <!-- Mystery Vinyl Player -->
+      <div class="glass-panel rounded-3xl p-5 sm:p-6">
+        <div class="flex flex-col md:flex-row items-center gap-6">
+          <div class="relative shrink-0">
+            <div id="vinyl-disc" class="w-48 h-48 sm:w-56 sm:h-56 rounded-full bg-[radial-gradient(circle_at_center,#18181b_0%,#09090b_55%,#1f1b2e_100%)] border-4 border-purple-500/40 shadow-2xl shadow-purple-900/40 flex items-center justify-center vinyl-spin vinyl-paused relative overflow-hidden">
+              <div class="absolute inset-2 rounded-full border border-white/10"></div>
+              <div class="absolute inset-4 rounded-full border border-white/5"></div>
+              <div id="vinyl-center" class="w-32 h-32 sm:w-40 sm:h-40 rounded-full bg-gradient-to-br from-purple-600 to-fuchsia-700 border-2 border-white/30 flex items-center justify-center shadow-inner z-10 overflow-hidden">
+                <span id="vinyl-mystery-mark" class="text-5xl font-black text-white">?</span>
+                <img id="vinyl-artwork" src="" alt="Album artwork" class="hidden w-full h-full object-cover" />
+              </div>
+            </div>
+            <button type="button" id="audio-toggle-btn" class="absolute -bottom-2 -right-2 w-11 h-11 rounded-full bg-purple-600 hover:bg-purple-500 border-2 border-white/20 text-white shadow-xl flex items-center justify-center transition">
+              <i id="audio-toggle-icon" class="fa-solid fa-play text-sm"></i>
+            </button>
+          </div>
+
+          <div class="flex-1 w-full space-y-3 text-center md:text-left">
+            <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+              <span id="active-player-badge" class="px-3 py-1 rounded-full bg-purple-600/30 border border-purple-400/50 text-purple-200 text-xs font-extrabold uppercase tracking-wider">
+                Player 1's Turn
+              </span>
+              <span id="phase-badge" class="px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-bold uppercase tracking-wider">
+                Listen &amp; Place
+              </span>
+            </div>
+
+            <div id="mystery-text-block">
+              <h3 class="text-2xl sm:text-3xl font-black text-white tracking-tight">Mystery Track</h3>
+              <p id="audio-status-text" class="text-xs sm:text-sm text-zinc-400 mt-0.5">
+                Loading 30-second preview...
+              </p>
+            </div>
+            <div id="revealed-text-block" class="hidden space-y-1">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-sm font-black">
+                <i class="fa-solid fa-calendar-days"></i>
+                <span id="revealed-year">1984</span>
+              </div>
+              <h3 id="revealed-title" class="text-2xl sm:text-3xl font-black text-white leading-tight">Song Title</h3>
+              <p id="revealed-artist" class="text-sm sm:text-base text-purple-200 font-semibold">Artist Name</p>
+            </div>
+
+            <div class="space-y-1.5 pt-1">
+              <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                <div id="audio-progress-bar" class="h-full w-0 bg-gradient-to-r from-purple-500 via-fuchsia-500 to-cyan-400 transition-all duration-150"></div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-zinc-400 font-medium">
+                <span id="audio-current-time">0:00</span>
+                <span id="audio-duration">0:30</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-1">
+              <button type="button" id="audio-replay-btn" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white transition flex items-center gap-1.5">
+                <i class="fa-solid fa-rotate-left"></i> Replay
+              </button>
+              <button type="button" id="skip-token-btn" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-xs font-bold text-amber-200 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-forward"></i> Skip (1 Token)
+              </button>
+              <button type="button" id="trade-tokens-btn" class="hidden px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-xs font-bold text-emerald-200 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-right-arrow-left"></i> Trade 5 Tokens for a Card
+              </button>
+              <button type="button" id="skip-noaudio-btn" class="hidden px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-xs font-bold text-rose-200 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-volume-xmark"></i> Free Skip (No Audio)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Challenge Window Banner -->
+      <div id="challenge-window-banner" class="hidden glass-panel rounded-3xl p-5 border-2 border-amber-400/60 bg-amber-950/25 shadow-xl shadow-amber-950/30 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+              <h4 class="text-sm sm:text-base font-black text-amber-300 uppercase tracking-wide">
+                Challenge Window Open
+              </h4>
+            </div>
+            <p class="text-xs text-amber-100/90">
+              Card is locked face-down! Other players with a token can bet on another slot before revealing.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" id="open-challenge-btn" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-lg transition flex items-center gap-1.5">
+              <i class="fa-solid fa-bolt"></i> Steal / Challenge
+            </button>
+            <button type="button" id="change-placement-btn" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-left-right"></i> Change Placement
+            </button>
+            <button type="button" id="reveal-card-btn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black shadow-lg transition flex items-center gap-1.5">
+              <i class="fa-solid fa-eye"></i> Reveal Card
+            </button>
+          </div>
+        </div>
+        <div id="active-bets-list" class="hidden flex flex-wrap gap-2 pt-2 border-t border-amber-400/20"></div>
+      </div>
+
+      <!-- Reveal Outcome Banner -->
+      <div id="reveal-outcome-banner" class="hidden glass-panel rounded-3xl p-5 border-2 border-purple-400/50 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <h4 id="outcome-headline" class="text-lg sm:text-xl font-black text-white">Timeline Right — Card Kept!</h4>
+            <p id="outcome-subtext" class="text-xs sm:text-sm text-zinc-300"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" id="bonus-token-btn" class="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-black transition flex items-center gap-1.5">
+              <i class="fa-solid fa-coins"></i> +1 Bonus Token (Got Title &amp; Artist)
+            </button>
+            <button type="button" id="next-turn-btn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-xs font-black shadow-lg transition flex items-center gap-1.5">
+              Next Turn <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline -->
+      <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-purple-200 flex items-center gap-2">
+            <i class="fa-solid fa-timeline text-cyan-400"></i>
+            <span id="timeline-owner-label">Player 1's Timeline</span>
+          </h4>
+          <span class="text-[11px] text-zinc-400 font-medium">Older &larr; &bull; &rarr; Newer</span>
+        </div>
+        <div id="timeline-slots-container" class="flex items-stretch gap-2.5 overflow-x-auto pb-3 pt-1 timeline-scroll min-h-[140px]"></div>
+      </div>
+    </section>
+
+    <!-- ==================== END / WINNER SCREEN ==================== -->
+    <section id="screen-end" class="hidden max-w-xl mx-auto py-8 text-center space-y-6">
+      <div class="glass-panel rounded-3xl p-8 space-y-5 border border-purple-400/40 shadow-2xl">
+        <div class="w-20 h-20 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center mx-auto shadow-xl shadow-amber-500/30">
+          <i class="fa-solid fa-trophy text-slate-950 text-3xl"></i>
+        </div>
+        <div class="space-y-1">
+          <div class="text-xs font-bold uppercase tracking-widest text-purple-300">Champion</div>
+          <h2 id="winner-name" class="text-3xl sm:text-4xl font-black text-white">Player 1 Wins!</h2>
+          <p id="winner-stats" class="text-sm text-zinc-300"></p>
+        </div>
+        <div id="end-leaderboard" class="space-y-2 text-left pt-2"></div>
+        <div class="flex flex-col sm:flex-row gap-3 pt-3">
+          <button type="button" id="play-again-btn" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-sm font-black shadow-lg transition">
+            Play Again
+          </button>
+          <button type="button" id="back-to-setup-btn" class="flex-1 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-bold transition">
+            Change Setup
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== ADJUST TOKENS MODAL ==================== -->
+  <div id="adjust-tokens-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-sm w-full space-y-4 border border-amber-400/40">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-black text-amber-300 flex items-center gap-2">
+          <i class="fa-solid fa-coins"></i> Adjust Tokens
+        </h3>
+        <button type="button" id="close-adjust-tokens-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-300">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="adjust-tokens-list" class="space-y-2"></div>
+      <button type="button" id="done-adjust-tokens-btn" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition">
+        Done
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOM SONGS MODAL ==================== -->
+  <div id="custom-songs-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-lg w-full space-y-4 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+          <i class="fa-solid fa-music text-cyan-400"></i> Custom Songs
+          <span id="custom-region-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-purple-600/30 border border-purple-400/40 text-purple-200 uppercase">CA</span>
+        </h3>
+        <button type="button" id="close-custom-songs-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-300">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="flex gap-2">
+        <input id="custom-search-input" type="text" placeholder="Search iTunes (Title or Artist)..." class="flex-1 px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-purple-400" />
+        <button type="button" id="custom-search-btn" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 border border-purple-400 text-white text-xs font-bold shrink-0 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-magnifying-glass"></i> Search
+        </button>
+      </div>
+      <div id="custom-search-results" class="hidden max-h-40 overflow-y-auto space-y-1.5 p-2 rounded-xl bg-black/30 border border-white/10"></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-white/10">
+        <input id="custom-title-input" type="text" placeholder="Song Title" class="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-purple-400" />
+        <input id="custom-artist-input" type="text" placeholder="Artist" class="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-purple-400" />
+        <div class="flex gap-2">
+          <input id="custom-year-input" type="number" min="1950" max="2035" placeholder="Year" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-purple-400" />
+          <button type="button" id="custom-add-btn" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shrink-0 transition">Add</button>
+        </div>
+      </div>
+
+      <div id="custom-songs-list" class="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[100px]">
+        <p class="text-xs text-zinc-500 text-center py-6">No custom songs added yet.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CHALLENGE MODAL ==================== -->
+  <div id="challenge-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 border border-amber-400/40">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base sm:text-lg font-black text-amber-300 flex items-center gap-2">
+          <i class="fa-solid fa-bolt"></i> Steal / Challenge
+        </h3>
+        <button type="button" id="close-challenge-modal-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-300">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-300">
+        Spend <strong>1 token</strong> to bet on a different slot. Same-slot ties go to a <strong>Price Is Right</strong> year guess!
+      </p>
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Choose Challenger (&ge;1 Token)</label>
+        <div id="challenger-player-list" class="grid grid-cols-2 gap-2"></div>
+      </div>
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Pick a Slot</label>
+        <div id="challenger-slot-list" class="flex flex-wrap gap-2"></div>
+      </div>
+      <button type="button" id="confirm-challenge-btn" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition">
+        Lock In Challenge Bet (-1 Token)
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== TIEBREAKER MODAL ==================== -->
+  <div id="tiebreaker-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 border border-cyan-400/50">
+      <div class="space-y-1 text-center">
+        <span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-[10px] font-black uppercase tracking-wider">
+          Same-Slot Tiebreaker
+        </span>
+        <h3 class="text-lg font-black text-white">Price Is Right Year Guess</h3>
+        <p class="text-xs text-zinc-300">
+          Closest release year guess <strong>without going over</strong> wins the steal!
+        </p>
+      </div>
+      <div id="tiebreaker-inputs" class="space-y-3"></div>
+      <button type="button" id="confirm-tiebreaker-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400 text-white text-xs font-black transition">
+        Lock In Year Guesses &amp; Reveal
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const ITUNES_BASE = 'https://itunes.apple.com/search';
+      const CURRENT_YEAR = new Date().getFullYear();
+      const START_DECADE = 1960;
+      const TRACKS_PER_YEAR = 12;
+
+      function buildDynamicDecades() {
+        const currentDecadeStart = Math.floor(CURRENT_YEAR / 10) * 10;
+        const list = [];
+        for (let decStart = START_DECADE; decStart <= currentDecadeStart; decStart += 10) {
+          const isCompleted = decStart + 9 < CURRENT_YEAR;
+          const maxYear = isCompleted ? decStart + 9 : CURRENT_YEAR;
+          const yearsCount = maxYear - decStart + 1;
+          const target = isCompleted ? 120 : yearsCount * TRACKS_PER_YEAR;
+          list.push({ id: decStart + 's', label: decStart + 's', min: decStart, max: maxYear, target: target, isCompleted: isCompleted });
+        }
+        return list;
+      }
+
+      const DECADES = buildDynamicDecades();
+      const TOTAL_CATALOG_TARGET = DECADES.reduce((sum, d) => sum + d.target, 0);
+
+      const ALLOWED_GENRES = [
+        'pop', 'rock', 'hip-hop/rap', 'hip hop', 'rap', 'r&b/soul', 'r&b', 'soul',
+        'country', 'alternative', 'electronic', 'dance', 'disco', 'funk', 'motown', 'new wave'
+      ];
+      const BLOCKED_PATTERNS = [
+        /\blive\b/i, /\bremix\b/i, /\bkaraoke\b/i, /\btribute\b/i,
+        /\bworkout\b/i, /\bfitness\b/i, /\blullaby\b/i, /\binstrumental\b/i,
+        /\bexercise\b/i, /\byoga\b/i, /\bspa\b/i, /\bcover\b/i,
+        /\bsoundtrack\b/i, /\bacoustic\b/i, /\bdemo\b/i,
+        /\bmedley\b/i, /\bmashup\b/i, /\breprise\b/i, /\binterlude\b/i,
+        /\bintro\b/i, /\boutro\b/i, /\bskit\b/i, /\bcommentary\b/i,
+        /\binterview\b/i, /\bbonus track\b/i, /\bb-side\b/i, /\bouttake\b/i,
+        /\bsession\b/i, /\bunplugged\b/i, /\borchestral\b/i, /\bsymphonic\b/i,
+        /\blo-?fi\b/i, /\bslowed\b/i, /\bsped up\b/i, /\bextended\b/i
+      ];
+
+      function isBlockedTrack(title, artist, genre) {
+        const combined = (title || '') + ' ' + (artist || '');
+        if (BLOCKED_PATTERNS.some(rx => rx.test(combined))) return true;
+        if (genre) {
+          const g = String(genre).toLowerCase();
+          if (!ALLOWED_GENRES.some(a => g.includes(a))) return true;
+        }
+        return false;
+      }
+
+      const SEED_HITS = {
+        '1960s': [
+          ['The Beatles', 'Hey Jude', 1968], ['The Rolling Stones', 'Paint It Black', 1966], ['Aretha Franklin', 'Respect', 1967],
+          ['Marvin Gaye', 'I Heard It Through the Grapevine', 1968], ['The Beach Boys', 'Good Vibrations', 1966], ['Elvis Presley', 'Suspicious Minds', 1969],
+          ['The Supremes', 'Stop! In the Name of Love', 1965], ['Otis Redding', "(Sittin' On) The Dock of the Bay", 1968], ['Bob Dylan', 'Like a Rolling Stone', 1965],
+          ['Ben E. King', 'Stand by Me', 1961], ['The Temptations', 'My Girl', 1965], ['The Doors', 'Light My Fire', 1967],
+          ['Simon & Garfunkel', 'Mrs. Robinson', 1968], ['Jimi Hendrix', 'Purple Haze', 1967], ['Sam Cooke', 'A Change Is Gonna Come', 1964],
+          ['The Four Tops', "I Can't Help Myself", 1965], ['Stevie Wonder', 'Signed, Sealed, Delivered', 1969], ['Frank Sinatra', 'Fly Me to the Moon', 1964],
+          ['The Kinks', 'You Really Got Me', 1964], ['Roy Orbison', 'Oh, Pretty Woman', 1964]
+        ],
+        '1970s': [
+          ['Queen', 'Bohemian Rhapsody', 1975], ['Fleetwood Mac', 'Dreams', 1977], ['Bee Gees', "Stayin' Alive", 1977],
+          ['Elton John', 'Rocket Man', 1972], ['Stevie Wonder', 'Superstition', 1972], ['Eagles', 'Hotel California', 1976],
+          ['ABBA', 'Dancing Queen', 1976], ['Earth, Wind & Fire', 'September', 1978], ['Led Zeppelin', 'Stairway to Heaven', 1971],
+          ['David Bowie', 'Heroes', 1977], ['Billy Joel', 'Piano Man', 1973], ['Gloria Gaynor', 'I Will Survive', 1978],
+          ['Pink Floyd', 'Wish You Were Here', 1975], ['Donna Summer', 'Hot Stuff', 1979], ['Bob Marley', 'Three Little Birds', 1977],
+          ['Blondie', 'Heart of Glass', 1978], ['Marvin Gaye', "What's Going On", 1971], ['John Lennon', 'Imagine', 1971],
+          ['Lynyrd Skynyrd', 'Sweet Home Alabama', 1974], ['Village People', 'Y.M.C.A.', 1978]
+        ],
+        '1980s': [
+          ['Michael Jackson', 'Billie Jean', 1982], ['a-ha', 'Take On Me', 1985], ['Journey', "Don't Stop Believin'", 1981],
+          ['Prince', 'Purple Rain', 1984], ['Whitney Houston', 'I Wanna Dance with Somebody', 1987], ['Tears for Fears', 'Everybody Wants to Rule the World', 1985],
+          ['Bon Jovi', "Livin' on a Prayer", 1986], ['Cyndi Lauper', 'Girls Just Want to Have Fun', 1983], ['Madonna', 'Like a Virgin', 1984],
+          ['The Police', 'Every Breath You Take', 1983], ["Guns N' Roses", "Sweet Child o' Mine", 1987], ['Toto', 'Africa', 1982],
+          ['Queen', 'Another One Bites the Dust', 1980], ['Hall & Oates', 'Maneater', 1982], ['Eurythmics', 'Sweet Dreams', 1983],
+          ['Wham!', 'Wake Me Up Before You Go-Go', 1984], ['Def Leppard', 'Pour Some Sugar on Me', 1987], ['George Michael', 'Faith', 1987],
+          ['Phil Collins', 'In the Air Tonight', 1981], ['Rick Astley', 'Never Gonna Give You Up', 1987]
+        ],
+        '1990s': [
+          ['Nirvana', 'Smells Like Teen Spirit', 1991], ['Whitney Houston', 'I Will Always Love You', 1992], ['TLC', 'Waterfalls', 1994],
+          ['Oasis', 'Wonderwall', 1995], ['Spice Girls', 'Wannabe', 1996], ['Backstreet Boys', 'I Want It That Way', 1999],
+          ['Britney Spears', '...Baby One More Time', 1998], ['Mariah Carey', 'Fantasy', 1995], ['Coolio', "Gangsta's Paradise", 1995],
+          ['Radiohead', 'Creep', 1992], ['No Doubt', "Don't Speak", 1996], ['Red Hot Chili Peppers', 'Under the Bridge', 1991],
+          ['Lauryn Hill', 'Doo Wop (That Thing)', 1998], ['Alanis Morissette', 'Ironic', 1995], ['R.E.M.', 'Losing My Religion', 1991],
+          ['Dr. Dre', 'Nuthin\' but a "G" Thang', 1992], ['Cher', 'Believe', 1998], ['Green Day', 'Basket Case', 1994],
+          ['The Verve', 'Bitter Sweet Symphony', 1997], ['Santana', 'Smooth', 1999]
+        ],
+        '2000s': [
+          ['OutKast', 'Hey Ya!', 2003], ['Beyonce', 'Crazy in Love', 2003], ['Usher', 'Yeah!', 2004],
+          ['Eminem', 'Lose Yourself', 2002], ['The Killers', 'Mr. Brightside', 2003], ['Rihanna', 'Umbrella', 2007],
+          ['Coldplay', 'Viva la Vida', 2008], ['Lady Gaga', 'Poker Face', 2008], ['50 Cent', 'In da Club', 2003],
+          ['Amy Winehouse', 'Rehab', 2006], ['Kelly Clarkson', 'Since U Been Gone', 2004], ['Kanye West', 'Gold Digger', 2005],
+          ['Nelly Furtado', 'Promiscuous', 2006], ['Justin Timberlake', 'SexyBack', 2006], ['Alicia Keys', "Fallin'", 2001],
+          ['Linkin Park', 'In the End', 2000], ['Gnarls Barkley', 'Crazy', 2006], ['Black Eyed Peas', 'I Gotta Feeling', 2009],
+          ['Taylor Swift', 'Love Story', 2008], ['Mariah Carey', 'We Belong Together', 2005]
+        ],
+        '2010s': [
+          ['Mark Ronson', 'Uptown Funk', 2014], ['Adele', 'Rolling in the Deep', 2010], ['Daft Punk', 'Get Lucky', 2013],
+          ['Pharrell Williams', 'Happy', 2013], ['Ed Sheeran', 'Shape of You', 2017], ['The Weeknd', "Can't Feel My Face", 2015],
+          ['Drake', 'Hotline Bling', 2015], ['Taylor Swift', 'Blank Space', 2014], ['Gotye', 'Somebody That I Used to Know', 2011],
+          ['Lorde', 'Royals', 2013], ['Bruno Mars', 'Locked Out of Heaven', 2012], ['Carly Rae Jepsen', 'Call Me Maybe', 2011],
+          ['Kendrick Lamar', 'HUMBLE.', 2017], ['Billie Eilish', 'bad guy', 2019], ['Lil Nas X', 'Old Town Road', 2019],
+          ['Luis Fonsi', 'Despacito', 2017], ['Dua Lipa', 'New Rules', 2017], ['Rihanna', 'We Found Love', 2011],
+          ['Imagine Dragons', 'Radioactive', 2012], ['Post Malone', 'Sunflower', 2018]
+        ],
+        '2020s': [
+          ['The Weeknd', 'Blinding Lights', 2020], ['Dua Lipa', 'Levitating', 2020], ['Harry Styles', 'As It Was', 2022],
+          ['Olivia Rodrigo', 'drivers license', 2021], ['SZA', 'Kill Bill', 2022], ['Miley Cyrus', 'Flowers', 2023],
+          ['Taylor Swift', 'Anti-Hero', 2022], ['Sabrina Carpenter', 'Espresso', 2024], ['Chappell Roan', 'Good Luck, Babe!', 2024],
+          ['Kendrick Lamar', 'Not Like Us', 2024], ['Billie Eilish', 'BIRDS OF A FEATHER', 2024], ['Shaboozey', 'A Bar Song (Tipsy)', 2024],
+          ['Lady Gaga & Bruno Mars', 'Die With A Smile', 2024], ['Rose & Bruno Mars', 'APT.', 2025], ['Bad Bunny', 'DtMF', 2025],
+          ['Teddy Swims', 'Lose Control', 2023], ['Glass Animals', 'Heat Waves', 2020], ['Justin Bieber', 'Peaches', 2021],
+          ['Jack Harlow', 'First Class', 2022], ['Doja Cat', 'Say So', 2020], ['Tate McRae', 'greedy', 2023]
+        ],
+      };
+
+      function buildCuratedCatalog() {
+        const list = [];
+        let idCounter = 1;
+        DECADES.forEach(dec => {
+          const seeds = (SEED_HITS[dec.id] || SEED_HITS['2020s']).filter(s => !isBlockedTrack(s[1], s[0]));
+          const spanYears = dec.max - dec.min + 1;
+          for (let i = 0; i < dec.target; i++) {
+            const seed = seeds[i % seeds.length];
+            const year = !dec.isCompleted ? dec.min + (i % spanYears) : seed[2];
+            list.push({
+              id: 'curated-' + (idCounter++),
+              artist: seed[0],
+              title: seed[1],
+              year: Math.min(dec.max, Math.max(dec.min, year)),
+              decade: dec.id,
+              previewUrl: null,
+              artworkUrl: null,
+            });
+          }
+        });
+        return list;
+      }
+
+      const CURATED_CATALOG = buildCuratedCatalog();
+      const STORAGE_KEY_CATALOG = 'trackback_saved_catalog_v1';
+      const STORAGE_KEY_CUSTOM = 'trackback_custom_songs_v1';
+      const STORAGE_KEY_REGION = 'trackback_region_v1';
+      let activeBuiltInCatalog = CURATED_CATALOG.slice();
+
+      const state = {
+        mode: 'passplay',
+        region: 'CA',
+        targetCards: 10,
+        selectedDecades: new Set(DECADES.map(d => d.id)),
+        players: [
+          { id: 'p1', name: 'Player 1', tokens: 1, timeline: [] },
+          { id: 'p2', name: 'Player 2', tokens: 1, timeline: [] },
+        ],
+        customSongs: [],
+        deck: [],
+        currentPlayerIndex: 0,
+        currentSong: null,
+        phase: 'placing',
+        lockedSlot: null,
+        bets: [],
+        bonusClaimed: false,
+        isPlaying: false,
+      };
+
+      let selectedChallengerId = null;
+      let selectedChallengeSlot = null;
+
+      const $ = (id) => document.getElementById(id);
+      const audioEl = $('audio-player');
+
+      function showToast(message, type) {
+        const container = $('toast-container');
+        if (!container) return;
+        const t = type || 'info';
+        const colors = {
+          info: 'bg-purple-900/95 border-purple-400/50 text-purple-100',
+          success: 'bg-emerald-900/95 border-emerald-400/60 text-emerald-100',
+          warning: 'bg-amber-900/95 border-amber-400/60 text-amber-100',
+          error: 'bg-rose-900/95 border-rose-400/60 text-rose-100',
+        };
+        const icons = {
+          info: 'fa-circle-info',
+          success: 'fa-circle-check',
+          warning: 'fa-coins',
+          error: 'fa-triangle-exclamation',
+        };
+        const el = document.createElement('div');
+        el.className = 'pointer-events-auto w-full px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs sm:text-sm font-bold flex items-center gap-2.5 break-words transition-all duration-300 ' + (colors[t] || colors.info);
+        el.innerHTML = '<i class="fa-solid ' + (icons[t] || icons.info) + ' shrink-0 text-base"></i><span class="flex-1 leading-snug">' + message + '</span>';
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-8px)';
+          setTimeout(() => el.remove(), 300);
+        }, 3000);
+      }
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+        }
+        return copy;
+      }
+
+      function formatTime(sec) {
+        if (!isFinite(sec) || sec < 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return m + ':' + (s < 10 ? '0' : '') + s;
+      }
+
+      function getSlotLabel(timeline, slot) {
+        const sorted = (timeline || []).slice().sort((a, b) => a.year - b.year);
+        if (sorted.length === 0) return 'Slot #1';
+        if (slot === 0) return 'Before ' + sorted[0].year + ' (Slot #1)';
+        if (slot >= sorted.length) return 'After ' + sorted[sorted.length - 1].year + ' (Slot #' + (slot + 1) + ')';
+        return sorted[slot - 1].year + '–' + sorted[slot].year + ' (Slot #' + (slot + 1) + ')';
+      }
+
+      function getSlotYearBounds(timeline, slot) {
+        const sorted = (timeline || []).slice().sort((a, b) => a.year - b.year);
+        const min = slot > 0 ? sorted[slot - 1].year : START_DECADE;
+        const max = slot < sorted.length ? sorted[slot].year : CURRENT_YEAR;
+        return { min, max };
+      }
+
+      async function lookupPreviewForSong(song) {
+        if (song.previewUrl) return song;
+        try {
+          const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+          const targetArtist = norm(song.artist);
+          const targetTitle = norm(song.title);
+          const term = encodeURIComponent((song.artist || '') + ' ' + (song.title || ''));
+          const res = await fetch(ITUNES_BASE + '?media=music&entity=song&country=' + state.region + '&limit=15&term=' + term);
+          if (!res.ok) return song;
+          const data = await res.json();
+          const results = Array.isArray(data.results) ? data.results : [];
+          const withPreview = results.filter(r => r.previewUrl);
+          const clean = withPreview.filter(r => !isBlockedTrack(r.trackName, r.artistName, r.primaryGenreName));
+
+          // Strictly match artist name (and title when possible) so e.g. "Michael Jackson Bad" never matches "Bad Bunny"
+          const matchArtist = (r) => {
+            const a = norm(r.artistName);
+            return targetArtist && (a.includes(targetArtist) || targetArtist.includes(a));
+          };
+          const matchTitle = (r) => {
+            const t = norm(r.trackName);
+            return targetTitle && (t === targetTitle || t.startsWith(targetTitle + ' ') || t.includes(targetTitle));
+          };
+
+          const match =
+            clean.find(r => matchArtist(r) && matchTitle(r)) ||
+            clean.find(r => matchArtist(r)) ||
+            withPreview.find(r => matchArtist(r) && matchTitle(r)) ||
+            withPreview.find(r => matchArtist(r));
+
+          if (match) {
+            song.previewUrl = match.previewUrl;
+            song.artworkUrl = (match.artworkUrl100 || '').replace('100x100bb', '300x300bb') || song.artworkUrl;
+          }
+        } catch (_) {}
+        return song;
+      }
+
+      async function searchCustomSongsItunes() {
+        const input = $('custom-search-input');
+        const resultsEl = $('custom-search-results');
+        const query = input.value.trim();
+        if (!query) { showToast('Enter a song title or artist to search.', 'warning'); return; }
+        resultsEl.classList.remove('hidden');
+        resultsEl.innerHTML = '<div class="text-xs text-purple-300 text-center py-3"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Searching iTunes (' + state.region + ')...</div>';
+        try {
+          const res = await fetch(ITUNES_BASE + '?media=music&entity=song&country=' + state.region + '&limit=12&term=' + encodeURIComponent(query));
+          const data = await res.json();
+          const filtered = (data.results || []).filter(r => r.trackName && r.artistName && r.releaseDate && !isBlockedTrack(r.trackName, r.artistName, r.primaryGenreName));
+          if (filtered.length === 0) {
+            resultsEl.innerHTML = '<div class="text-xs text-zinc-400 text-center py-3">No clean matches found.</div>';
+            return;
+          }
+          resultsEl.innerHTML = '';
+          filtered.slice(0, 8).forEach(item => {
+            const year = new Date(item.releaseDate).getFullYear();
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition';
+            row.innerHTML =
+              '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + item.trackName + '</div><div class="text-[10px] text-zinc-400 truncate">' + item.artistName + ' &bull; ' + year + '</div></div>' +
+              '<button type="button" class="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold shrink-0">Add</button>';
+            row.querySelector('button').addEventListener('click', () => {
+              state.customSongs.push({
+                id: 'custom-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                title: item.trackName,
+                artist: item.artistName,
+                year: year,
+                decade: (Math.floor(year / 10) * 10) + 's',
+                previewUrl: item.previewUrl || null,
+                artworkUrl: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb') || null,
+              });
+              saveCustomSongs();
+              renderCustomSongsList();
+              updateSongCountBadge();
+              showToast('Added "' + item.trackName + '" (' + year + ')!', 'success');
+            });
+            resultsEl.appendChild(row);
+          });
+        } catch (_) {
+          resultsEl.innerHTML = '<div class="text-xs text-rose-300 text-center py-3">Could not reach iTunes Search.</div>';
+        }
+      }
+
+      function loadSavedData() {
+        try {
+          state.region = 'CA';
+          const cat = localStorage.getItem(STORAGE_KEY_CATALOG);
+          if (cat) {
+            const parsedCat = JSON.parse(cat);
+            if (Array.isArray(parsedCat) && parsedCat.length > 0) activeBuiltInCatalog = parsedCat;
+          }
+          const c = localStorage.getItem(STORAGE_KEY_CUSTOM);
+          if (c) {
+            const parsed = JSON.parse(c);
+            if (Array.isArray(parsed)) state.customSongs = parsed;
+          }
+        } catch (_) {}
+      }
+
+      function saveCustomSongs() {
+        try { localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(state.customSongs)); } catch (_) {}
+        const badge = $('custom-songs-badge');
+        if (badge) {
+          badge.textContent = String(state.customSongs.length);
+          badge.classList.toggle('hidden', state.customSongs.length === 0);
+        }
+      }
+
+      function selectRegion() {
+        state.region = 'CA';
+        try { localStorage.setItem(STORAGE_KEY_REGION, 'CA'); } catch (_) {}
+        if ($('header-region-pill')) $('header-region-pill').textContent = 'CA';
+        if ($('custom-region-badge')) $('custom-region-badge').textContent = 'CA';
+      }
+
+      function updateSongCountBadge() {
+        const seen = new Set();
+        const unique = activeBuiltInCatalog.filter(s => state.selectedDecades.has(s.decade)).concat(state.customSongs).filter(s => {
+          const key = (s.artist + '||' + s.title).toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        $('setup-song-count-badge').textContent = unique.length + ' / ' + TOTAL_CATALOG_TARGET + ' unique tracks';
+      }
+
+      function renderDecadeChips() {
+        const container = $('setup-decade-chips');
+        container.innerHTML = '';
+        DECADES.forEach(dec => {
+          const active = state.selectedDecades.has(dec.id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border ' + (
+            active ? 'bg-purple-600 border-purple-400 text-white shadow-md shadow-purple-500/25' : 'bg-white/5 border-white/10 text-zinc-400 hover:bg-white/10'
+          );
+          btn.innerHTML = '<span>' + dec.label + '</span><span class="px-1.5 py-0.5 rounded-md text-[10px] ' + (active ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-500') + '">' + dec.target + '</span>';
+          btn.addEventListener('click', () => {
+            if (state.selectedDecades.has(dec.id)) {
+              if (state.selectedDecades.size === 1) { showToast('Select at least 1 decade.', 'warning'); return; }
+              state.selectedDecades.delete(dec.id);
+            } else {
+              state.selectedDecades.add(dec.id);
+            }
+            renderDecadeChips();
+            updateSongCountBadge();
+          });
+          container.appendChild(btn);
+        });
+        updateSongCountBadge();
+      }
+
+      function renderPlayersSetup() {
+        const container = $('players-list-container');
+        container.innerHTML = '';
+        const list = state.mode === 'solo' ? [state.players[0]] : state.players;
+        list.forEach((p, idx) => {
+          const card = document.createElement('div');
+          card.className = 'flex items-center gap-2 p-2.5 rounded-2xl bg-white/5 border border-white/10';
+          card.innerHTML =
+            '<div class="w-8 h-8 rounded-xl bg-purple-600/30 border border-purple-400/40 flex items-center justify-center text-xs font-black text-purple-200 shrink-0">' + (idx + 1) + '</div>' +
+            '<input type="text" value="' + p.name.replace(/"/g, '&quot;') + '" maxlength="18" class="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-bold text-white focus:outline-none" />' +
+            (state.mode !== 'solo' && state.players.length > 2
+              ? '<button type="button" class="remove-player-btn w-7 h-7 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-trash text-[11px]"></i></button>'
+              : '');
+          card.querySelector('input').addEventListener('input', (e) => {
+            p.name = e.target.value.trim() || ('Player ' + (idx + 1));
+          });
+          const removeBtn = card.querySelector('.remove-player-btn');
+          if (removeBtn) {
+            removeBtn.addEventListener('click', () => {
+              state.players.splice(idx, 1);
+              renderPlayersSetup();
+            });
+          }
+          container.appendChild(card);
+        });
+        $('add-player-btn').classList.toggle('hidden', state.mode === 'solo' || state.players.length >= 10);
+      }
+
+      function renderCustomSongsList() {
+        const list = $('custom-songs-list');
+        if (state.customSongs.length === 0) {
+          list.innerHTML = '<p class="text-xs text-zinc-500 text-center py-6">No custom songs added yet.</p>';
+          return;
+        }
+        list.innerHTML = '';
+        state.customSongs.forEach((s, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10';
+          row.innerHTML =
+            '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + s.title + '</div><div class="text-[10px] text-zinc-400 truncate">' + s.artist + ' &bull; ' + s.year + '</div></div>' +
+            '<button type="button" class="w-7 h-7 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-trash text-[11px]"></i></button>';
+          row.querySelector('button').addEventListener('click', () => {
+            state.customSongs.splice(idx, 1);
+            saveCustomSongs();
+            renderCustomSongsList();
+            updateSongCountBadge();
+          });
+          list.appendChild(row);
+        });
+      }
+
+      function updateAudioUI(playing) {
+        state.isPlaying = playing;
+        $('audio-toggle-icon').className = playing ? 'fa-solid fa-pause text-sm' : 'fa-solid fa-play text-sm';
+        $('vinyl-disc').classList.toggle('vinyl-paused', !playing);
+      }
+
+      function stopAudio() {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        $('audio-progress-bar').style.width = '0%';
+        updateAudioUI(false);
+      }
+
+      function updateTradeButtonVisibility() {
+        const player = state.players[state.currentPlayerIndex];
+        $('trade-tokens-btn').classList.toggle('hidden', !(state.phase === 'placing' && player && player.tokens >= 5 && state.deck.length > 0));
+      }
+
+      async function startGame() {
+        const activePlayers = state.mode === 'solo'
+          ? [{ id: state.players[0].id, name: state.players[0].name, tokens: 1, timeline: [] }]
+          : state.players.map(p => ({ id: p.id, name: p.name, tokens: 1, timeline: [] }));
+
+        // Deduplicate by artist + title so every game starts fresh with no repeated songs
+        const seen = new Set();
+        const uniquePool = activeBuiltInCatalog.filter(s => state.selectedDecades.has(s.decade)).concat(state.customSongs).filter(s => {
+          const key = (s.artist + '||' + s.title).toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+
+        if (uniquePool.length < activePlayers.length + 1) {
+          showToast('Not enough unique songs for the selected decades.', 'error');
+          return;
+        }
+
+        state.deck = shuffle(uniquePool);
+        state.players = activePlayers;
+        state.currentPlayerIndex = 0;
+
+        state.players.forEach(p => {
+          const anchor = state.deck.pop();
+          if (anchor) p.timeline.push({ ...anchor });
+        });
+
+        $('screen-setup').classList.add('hidden');
+        $('screen-end').classList.add('hidden');
+        $('screen-game').classList.remove('hidden');
+        $('header-home-btn').classList.remove('hidden');
+        $('game-progress-label').textContent = 'First to ' + state.targetCards + ' cards wins';
+
+        await loadNextTurnSong();
+      }
+
+      async function loadNextTurnSong() {
+        stopAudio();
+        state.phase = 'placing';
+        state.lockedSlot = null;
+        state.bets = [];
+        state.bonusClaimed = false;
+
+        if (state.deck.length === 0) {
+          endGame();
+          return;
+        }
+
+        const rawSong = state.deck.pop();
+        state.currentSong = await lookupPreviewForSong({ ...rawSong });
+
+        $('vinyl-mystery-mark').classList.remove('hidden');
+        $('vinyl-artwork').classList.add('hidden');
+        $('mystery-text-block').classList.remove('hidden');
+        $('revealed-text-block').classList.add('hidden');
+        $('challenge-window-banner').classList.add('hidden');
+        $('reveal-outcome-banner').classList.add('hidden');
+        $('phase-badge').textContent = 'Listen & Place';
+        $('skip-token-btn').classList.remove('hidden');
+
+        const player = state.players[state.currentPlayerIndex];
+        $('active-player-badge').textContent = player.name + "'s Turn";
+        $('timeline-owner-label').textContent = player.name + "'s Timeline";
+        $('deck-remaining-count').textContent = String(state.deck.length);
+
+        if (state.currentSong.previewUrl) {
+          audioEl.src = state.currentSong.previewUrl;
+          audioEl.load();
+          $('audio-status-text').textContent = 'Playing 30-second preview — tap + PLACE HERE on your timeline.';
+          $('skip-noaudio-btn').classList.add('hidden');
+          const playPromise = audioEl.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              $('audio-status-text').textContent = 'Tap Play on the vinyl to listen to the preview.';
+            });
+          }
+        } else {
+          audioEl.removeAttribute('src');
+          audioEl.load();
+          $('audio-status-text').textContent = 'Preview unavailable — use Free Skip or place to continue.';
+          $('skip-noaudio-btn').classList.remove('hidden');
+        }
+
+        renderScoreboard();
+        renderTimeline();
+        updateTradeButtonVisibility();
+      }
+
+      function renderScoreboard() {
+        const strip = $('scoreboard-strip');
+        strip.innerHTML = '';
+        state.players.forEach((p, idx) => {
+          const isCurrent = idx === state.currentPlayerIndex;
+          const displayName = (p && p.name && p.name.trim()) ? p.name.trim() : ('Player ' + (idx + 1));
+          const card = document.createElement('div');
+          card.className = 'shrink-0 px-3.5 py-2 rounded-xl border transition flex items-center gap-3 ' + (
+            isCurrent ? 'bg-purple-600/30 border-purple-400 text-white shadow-md shadow-purple-500/20' : 'bg-white/5 border-white/10 text-zinc-200'
+          );
+          card.innerHTML =
+            '<div class="font-bold text-xs text-white whitespace-nowrap">' + displayName + '</div>' +
+            '<div class="flex items-center gap-2 text-[11px] font-black shrink-0">' +
+            '<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">' + p.timeline.length + '/' + state.targetCards + '</span>' +
+            '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300"><i class="fa-solid fa-coins mr-0.5"></i>' + p.tokens + '</span>' +
+            '</div>';
+          strip.appendChild(card);
+        });
+      }
+
+      function renderTimeline() {
+        const container = $('timeline-slots-container');
+        container.innerHTML = '';
+        const player = state.players[state.currentPlayerIndex];
+        const sorted = (player.timeline || []).slice().sort((a, b) => a.year - b.year);
+        player.timeline = sorted;
+
+        for (let slot = 0; slot <= sorted.length; slot++) {
+          if (state.phase === 'placing') {
+            const gapBtn = document.createElement('button');
+            gapBtn.type = 'button';
+            gapBtn.className = 'shrink-0 w-24 sm:w-28 rounded-2xl border-2 border-dashed border-purple-400/40 hover:border-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition flex flex-col items-center justify-center p-2 text-purple-200 gap-1';
+            gapBtn.innerHTML = '<i class="fa-solid fa-plus text-base"></i><span class="text-[10px] font-black uppercase tracking-wider">Place Here</span>';
+            gapBtn.addEventListener('click', () => lockCardInSlot(slot));
+            container.appendChild(gapBtn);
+          } else if (state.phase === 'locked' && state.lockedSlot === slot) {
+            const lockedCard = document.createElement('div');
+            lockedCard.className = 'shrink-0 w-28 sm:w-32 rounded-2xl border-2 border-amber-400 bg-amber-950/50 pulse-locked flex flex-col items-center justify-center p-3 text-center gap-1';
+            lockedCard.innerHTML = '<span class="text-2xl font-black text-amber-300">?</span><span class="text-[10px] font-black uppercase tracking-wider text-amber-200">Locked In</span>';
+            container.appendChild(lockedCard);
+          }
+
+          if (slot < sorted.length) {
+            const song = sorted[slot];
+            const cardEl = document.createElement('div');
+            cardEl.className = 'shrink-0 w-32 sm:w-36 rounded-2xl bg-slate-900/90 border border-white/15 p-3 flex flex-col justify-between shadow-lg';
+            cardEl.innerHTML =
+              '<div class="text-xl font-black text-cyan-300 tracking-tight">' + song.year + '</div>' +
+              '<div class="space-y-0.5 mt-2"><div class="text-xs font-bold text-white line-clamp-2 leading-tight">' + song.title + '</div><div class="text-[10px] text-zinc-400 truncate">' + song.artist + '</div></div>';
+            container.appendChild(cardEl);
+          }
+        }
+      }
+
+      function lockCardInSlot(slot) {
+        state.lockedSlot = slot;
+        state.phase = 'locked';
+        $('phase-badge').textContent = 'Challenge Window';
+        $('skip-token-btn').classList.add('hidden');
+        updateTradeButtonVisibility();
+        $('challenge-window-banner').classList.remove('hidden');
+        $('change-placement-btn').classList.toggle('hidden', state.bets.length > 0);
+        $('open-challenge-btn').classList.toggle('hidden', state.players.length < 2);
+        renderTimeline();
+        renderActiveBets();
+        $('challenge-window-banner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      function renderActiveBets() {
+        const list = $('active-bets-list');
+        if (state.bets.length === 0) {
+          list.classList.add('hidden');
+          list.innerHTML = '';
+          return;
+        }
+        const activeTimeline = state.players[state.currentPlayerIndex].timeline;
+        list.classList.remove('hidden');
+        list.innerHTML = state.bets.map(b =>
+          '<span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">' +
+          b.playerName + ': ' + getSlotLabel(activeTimeline, b.slot) + (b.yearGuess ? ' (Year: ' + b.yearGuess + ')' : '') +
+          '</span>'
+        ).join('');
+      }
+
+      function openChallengeModal() {
+        const activePlayer = state.players[state.currentPlayerIndex];
+        const eligible = state.players.filter(p => p.id !== activePlayer.id && p.tokens >= 1 && !state.bets.some(b => b.playerId === p.id));
+        if (eligible.length === 0) {
+          showToast('No other players have tokens available to challenge.', 'warning');
+          return;
+        }
+        selectedChallengerId = eligible[0].id;
+        selectedChallengeSlot = null;
+
+        const pList = $('challenger-player-list');
+        pList.innerHTML = '';
+        eligible.forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-3 py-2 rounded-xl text-xs font-bold border transition ' + (
+            p.id === selectedChallengerId ? 'bg-amber-500 text-slate-950 border-amber-300' : 'bg-white/5 text-white border-white/10'
+          );
+          btn.textContent = p.name + ' (' + p.tokens + 't)';
+          btn.addEventListener('click', () => {
+            selectedChallengerId = p.id;
+            Array.from(pList.children).forEach(c => { c.className = 'px-3 py-2 rounded-xl text-xs font-bold border transition bg-white/5 text-white border-white/10'; });
+            btn.className = 'px-3 py-2 rounded-xl text-xs font-bold border transition bg-amber-500 text-slate-950 border-amber-300';
+          });
+          pList.appendChild(btn);
+        });
+
+        const totalSlots = activePlayer.timeline.length + 1;
+        const sList = $('challenger-slot-list');
+        sList.innerHTML = '';
+        for (let s = 0; s < totalSlots; s++) {
+          if (s === state.lockedSlot) continue;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold border bg-white/5 border-white/15 text-zinc-200 hover:bg-amber-500/20';
+          btn.textContent = getSlotLabel(activePlayer.timeline, s);
+          btn.addEventListener('click', () => {
+            selectedChallengeSlot = s;
+            Array.from(sList.children).forEach(c => { c.className = 'px-3.5 py-2 rounded-xl text-xs font-bold border bg-white/5 border-white/15 text-zinc-200 hover:bg-amber-500/20'; });
+            btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold border bg-purple-600 border-purple-400 text-white';
+          });
+          sList.appendChild(btn);
+        }
+        $('challenge-modal').classList.remove('hidden');
+      }
+
+      function isSlotCorrect(timeline, slot, year) {
+        if (slot === null || slot === undefined || !timeline) return false;
+        const prev = slot > 0 ? timeline[slot - 1].year : -Infinity;
+        const next = slot < timeline.length ? timeline[slot].year : Infinity;
+        return year >= prev && year <= next;
+      }
+
+      function attemptReveal() {
+        const slotCounts = {};
+        state.bets.forEach(b => { slotCounts[b.slot] = (slotCounts[b.slot] || 0) + 1; });
+        const tiedSlots = Object.keys(slotCounts).filter(s => slotCounts[s] >= 2 && state.bets.some(b => b.slot === Number(s) && b.yearGuess === null));
+        if (tiedSlots.length > 0) {
+          const container = $('tiebreaker-inputs');
+          container.innerHTML = '';
+          const activeTimeline = state.players[state.currentPlayerIndex].timeline;
+          state.bets.filter(b => tiedSlots.map(Number).includes(b.slot)).forEach((bet, idx) => {
+            const bounds = getSlotYearBounds(activeTimeline, bet.slot);
+            const defaultYear = Math.min(bounds.max, Math.max(bounds.min, Math.round((bounds.min + bounds.max) / 2) + (idx % 2 === 0 ? 0 : 1)));
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10';
+            row.innerHTML =
+              '<div class="text-xs font-bold text-white">' + bet.playerName + ' <span class="text-zinc-400">(' + getSlotLabel(activeTimeline, bet.slot) + ')</span></div>' +
+              '<input type="number" min="' + bounds.min + '" max="' + bounds.max + '" value="' + defaultYear + '" data-player-id="' + bet.playerId + '" data-slot="' + bet.slot + '" class="tb-year-input w-24 px-3 py-1.5 rounded-lg bg-black/40 border border-cyan-400/50 text-sm font-black text-cyan-300 text-center focus:outline-none" />';
+            container.appendChild(row);
+          });
+          $('tiebreaker-modal').classList.remove('hidden');
+          return;
+        }
+        performReveal();
+      }
+
+      function performReveal() {
+        state.phase = 'revealed';
+        $('challenge-modal').classList.add('hidden');
+
+        const song = state.currentSong;
+        const activePlayer = state.players[state.currentPlayerIndex];
+
+        $('vinyl-mystery-mark').classList.add('hidden');
+        if (song.artworkUrl) {
+          $('vinyl-artwork').src = song.artworkUrl;
+          $('vinyl-artwork').classList.remove('hidden');
+        }
+        $('mystery-text-block').classList.add('hidden');
+        $('revealed-text-block').classList.remove('hidden');
+        $('revealed-text-block').classList.add('animate-reveal');
+        $('revealed-year').textContent = String(song.year);
+        $('revealed-title').textContent = song.title;
+        $('revealed-artist').textContent = song.artist;
+
+        $('challenge-window-banner').classList.add('hidden');
+        $('reveal-outcome-banner').classList.remove('hidden');
+        $('phase-badge').textContent = 'Revealed';
+        $('skip-token-btn').classList.add('hidden');
+        updateTradeButtonVisibility();
+
+        const activeRight = isSlotCorrect(activePlayer.timeline, state.lockedSlot, song.year);
+        const winningBets = state.bets.filter(b => isSlotCorrect(activePlayer.timeline, b.slot, song.year));
+        $('bonus-token-btn').classList.toggle('hidden', !activeRight);
+
+        if (activeRight) {
+          activePlayer.timeline.push({ ...song });
+          $('outcome-headline').textContent = 'Timeline Right — Card Kept!';
+          $('outcome-subtext').textContent = activePlayer.name + ' placed ' + song.year + ' accurately.' + (state.bets.length > 0 ? ' All challengers lost 1 token.' : '');
+        } else if (winningBets.length === 1) {
+          const winner = state.players.find(p => p.id === winningBets[0].playerId);
+          winner.timeline.push({ ...song });
+          $('outcome-headline').textContent = winner.name + ' Stole the Card!';
+          $('outcome-subtext').textContent = activePlayer.name + ' missed, and ' + winner.name + ' nailed the challenge!';
+        } else if (winningBets.length > 1) {
+          const valid = winningBets.filter(b => b.yearGuess !== null && b.yearGuess <= song.year);
+          if (valid.length > 0) {
+            valid.sort((a, b) => (song.year - a.yearGuess) - (song.year - b.yearGuess));
+            const winner = state.players.find(p => p.id === valid[0].playerId);
+            winner.timeline.push({ ...song });
+            $('outcome-headline').textContent = winner.name + ' Won the Tiebreaker!';
+            $('outcome-subtext').textContent = 'Guessed ' + valid[0].yearGuess + ' (closest without going over ' + song.year + ')!';
+          } else {
+            $('outcome-headline').textContent = 'Card Discarded (All Went Over)';
+            $('outcome-subtext').textContent = 'Every tied challenger guessed above ' + song.year + '.';
+          }
+        } else {
+          $('outcome-headline').textContent = 'Wrong Slot — Card Discarded';
+          $('outcome-subtext').textContent = 'Nobody guessed the right chronological spot for ' + song.year + '.';
+        }
+
+        renderScoreboard();
+        renderTimeline();
+      }
+
+      function renderAdjustTokensList() {
+        const list = $('adjust-tokens-list');
+        list.innerHTML = '';
+        state.players.forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10';
+          row.innerHTML =
+            '<span class="text-xs font-bold text-white">' + p.name + '</span>' +
+            '<div class="flex items-center gap-2">' +
+            '<button type="button" class="tok-minus w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black">-</button>' +
+            '<span class="tok-val w-6 text-center text-sm font-black text-amber-300">' + p.tokens + '</span>' +
+            '<button type="button" class="tok-plus w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black">+</button>' +
+            '</div>';
+          row.querySelector('.tok-minus').addEventListener('click', () => {
+            p.tokens = Math.max(0, p.tokens - 1);
+            row.querySelector('.tok-val').textContent = String(p.tokens);
+            renderScoreboard();
+            updateTradeButtonVisibility();
+          });
+          row.querySelector('.tok-plus').addEventListener('click', () => {
+            p.tokens += 1;
+            row.querySelector('.tok-val').textContent = String(p.tokens);
+            renderScoreboard();
+            updateTradeButtonVisibility();
+          });
+          list.appendChild(row);
+        });
+      }
+
+      function endGame() {
+        stopAudio();
+        const sorted = state.players.slice().sort((a, b) => b.timeline.length - a.timeline.length || b.tokens - a.tokens);
+        const winner = sorted[0];
+        $('winner-name').textContent = winner.name + ' Wins!';
+        $('winner-stats').textContent = winner.timeline.length + ' cards &bull; ' + winner.tokens + ' tokens remaining';
+        $('end-leaderboard').innerHTML = sorted.map((p, i) =>
+          '<div class="flex items-center justify-between px-4 py-3 rounded-2xl ' + (i === 0 ? 'bg-purple-600/30 border border-purple-400/50' : 'bg-white/5 border border-white/10') + '">' +
+          '<div class="font-bold text-sm text-white">#' + (i + 1) + ' ' + p.name + '</div>' +
+          '<div class="text-xs font-black text-cyan-300">' + p.timeline.length + ' cards &bull; <span class="text-amber-300">' + p.tokens + ' tokens</span></div>' +
+          '</div>'
+        ).join('');
+        $('screen-game').classList.add('hidden');
+        $('screen-end').classList.remove('hidden');
+      }
+
+      // ==================== INIT ====================
+      document.addEventListener('DOMContentLoaded', () => {
+        loadSavedData();
+        saveCustomSongs();
+        selectRegion(state.region);
+
+        const currentDec = DECADES[DECADES.length - 1];
+        $('header-subtitle').textContent = 'Pass & Play / Solo • ' + START_DECADE + '–' + CURRENT_YEAR;
+        $('setup-hero-badge').innerHTML = '<i class="fa-solid fa-music"></i> ' + TOTAL_CATALOG_TARGET + ' Verified Hits Target (' + START_DECADE + '–' + CURRENT_YEAR + ')';
+
+        renderDecadeChips();
+        renderPlayersSetup();
+        renderCustomSongsList();
+
+        audioEl.addEventListener('play', () => updateAudioUI(true));
+        audioEl.addEventListener('pause', () => updateAudioUI(false));
+        audioEl.addEventListener('ended', () => updateAudioUI(false));
+        audioEl.addEventListener('timeupdate', () => {
+          const cur = audioEl.currentTime || 0;
+          const dur = audioEl.duration || 30;
+          $('audio-current-time').textContent = formatTime(cur);
+          $('audio-duration').textContent = formatTime(dur);
+          $('audio-progress-bar').style.width = Math.min(100, (cur / dur) * 100) + '%';
+        });
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.mode = btn.dataset.mode;
+            document.querySelectorAll('.mode-btn').forEach(b => {
+              const active = b.dataset.mode === state.mode;
+              b.className = 'mode-btn px-4 py-3 rounded-2xl text-left transition flex items-center gap-2.5 ' + (
+                active ? 'bg-purple-600 border border-purple-400 text-white shadow-lg shadow-purple-500/30' : 'bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10'
+              );
+            });
+            renderPlayersSetup();
+          });
+        });
+
+        document.querySelectorAll('.region-btn').forEach(btn => {
+          btn.addEventListener('click', () => selectRegion(btn.dataset.region));
+        });
+
+        document.querySelectorAll('.target-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.targetCards = Number(btn.dataset.target);
+            document.querySelectorAll('.target-btn').forEach(b => {
+              const active = Number(b.dataset.target) === state.targetCards;
+              b.className = 'target-btn py-3 rounded-2xl text-center text-sm font-black transition ' + (
+                active ? 'bg-purple-600 border border-purple-400 text-white shadow-lg shadow-purple-500/30' : 'bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10'
+              );
+            });
+          });
+        });
+
+        $('decades-select-all-btn').addEventListener('click', () => {
+          state.selectedDecades = new Set(DECADES.map(d => d.id));
+          renderDecadeChips();
+        });
+        $('decades-clear-btn').addEventListener('click', () => {
+          state.selectedDecades = new Set([currentDec.id]);
+          renderDecadeChips();
+          showToast('Kept ' + currentDec.label + ' selected (minimum 1 decade required).', 'info');
+        });
+
+        $('add-player-btn').addEventListener('click', () => {
+          if (state.players.length >= 10) return;
+          state.players.push({ id: 'p' + Date.now(), name: 'Player ' + (state.players.length + 1), tokens: 1, timeline: [] });
+          renderPlayersSetup();
+        });
+
+        $('rebuild-catalog-btn').addEventListener('click', async () => {
+          const btn = $('rebuild-catalog-btn');
+          const origHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Billboard Hot 100...';
+          showToast('Fetching real Billboard Year-End Hot 100 songs...', 'info');
+
+          const built = [];
+          const seenKeys = new Set();
+          let idCounter = 1;
+
+          // Fetch real Billboard Hot 100 chart data from a public CORS-friendly JSON source
+          try {
+            const res = await fetch('https://raw.githubusercontent.com/mhollingshead/billboard-hot-100/main/all.json');
+            if (res.ok) {
+              const charts = await res.json();
+              const byYear = {};
+              for (const chart of charts) {
+                const year = Number(String(chart.date || '').slice(0, 4));
+                if (year < START_DECADE || year > CURRENT_YEAR) continue;
+                if (!byYear[year]) byYear[year] = [];
+                for (const entry of (chart.data || [])) {
+                  if (!entry.song || !entry.artist) continue;
+                  if (isBlockedTrack(entry.song, entry.artist)) continue;
+                  byYear[year].push({
+                    artist: entry.artist,
+                    title: entry.song,
+                    year: year,
+                    peak: Number(entry.peak_position || entry.this_week || 100),
+                  });
+                }
+              }
+
+              for (const dec of DECADES) {
+                let decCount = 0;
+                const years = [];
+                for (let y = dec.min; y <= dec.max; y++) years.push(y);
+                for (const y of years) {
+                  const pool = shuffle((byYear[y] || []).filter(e => e.peak <= 40));
+                  let yearAdded = 0;
+                  for (const entry of pool) {
+                    if (yearAdded >= TRACKS_PER_YEAR || decCount >= dec.target) break;
+                    const key = (entry.artist + '||' + entry.title).toLowerCase();
+                    if (seenKeys.has(key)) continue;
+                    seenKeys.add(key);
+                    built.push({
+                      id: 'bb-' + (idCounter++),
+                      artist: entry.artist,
+                      title: entry.title,
+                      year: entry.year,
+                      decade: dec.id,
+                      previewUrl: null,
+                      artworkUrl: null,
+                    });
+                    yearAdded++;
+                    decCount++;
+                  }
+                }
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + built.length + '/' + TOTAL_CATALOG_TARGET;
+              }
+            }
+          } catch (_) {}
+
+          // Fallback: top up any missing decade slots from SEED_HITS so we never get obscure filler
+          if (built.length < TOTAL_CATALOG_TARGET) {
+            for (const dec of DECADES) {
+              let decCount = built.filter(s => s.decade === dec.id).length;
+              const seeds = (SEED_HITS[dec.id] || []).filter(s => !isBlockedTrack(s[1], s[0]));
+              for (const seed of seeds) {
+                if (decCount >= dec.target) break;
+                const key = (seed[0] + '||' + seed[1]).toLowerCase();
+                if (seenKeys.has(key)) continue;
+                seenKeys.add(key);
+                built.push({
+                  id: 'seed-' + (idCounter++),
+                  artist: seed[0],
+                  title: seed[1],
+                  year: Math.min(dec.max, Math.max(dec.min, seed[2])),
+                  decade: dec.id,
+                  previewUrl: null,
+                  artworkUrl: null,
+                });
+                decCount++;
+              }
+            }
+          }
+
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+
+          if (built.length >= 100) {
+            activeBuiltInCatalog = shuffle(built);
+            try { localStorage.setItem(STORAGE_KEY_CATALOG, JSON.stringify(activeBuiltInCatalog)); } catch (_) {}
+            updateSongCountBadge();
+            showToast('Built & saved ' + activeBuiltInCatalog.length + ' real Billboard Top 40 hits!', 'success');
+          } else {
+            showToast('Could not reach Billboard dataset right now. Keeping current library.', 'warning');
+          }
+        });
+
+        $('start-game-btn').addEventListener('click', startGame);
+        $('header-home-btn').addEventListener('click', () => {
+          stopAudio();
+          $('screen-game').classList.add('hidden');
+          $('screen-end').classList.add('hidden');
+          $('screen-setup').classList.remove('hidden');
+          $('header-home-btn').classList.add('hidden');
+        });
+        $('back-to-setup-btn').addEventListener('click', () => {
+          $('screen-end').classList.add('hidden');
+          $('screen-setup').classList.remove('hidden');
+          $('header-home-btn').classList.add('hidden');
+        });
+        $('play-again-btn').addEventListener('click', startGame);
+
+        $('open-adjust-tokens-btn').addEventListener('click', () => {
+          renderAdjustTokensList();
+          $('adjust-tokens-modal').classList.remove('hidden');
+        });
+        $('close-adjust-tokens-btn').addEventListener('click', () => $('adjust-tokens-modal').classList.add('hidden'));
+        $('done-adjust-tokens-btn').addEventListener('click', () => $('adjust-tokens-modal').classList.add('hidden'));
+
+        $('open-custom-songs-btn').addEventListener('click', () => $('custom-songs-modal').classList.remove('hidden'));
+        $('close-custom-songs-btn').addEventListener('click', () => $('custom-songs-modal').classList.add('hidden'));
+        $('custom-search-btn').addEventListener('click', searchCustomSongsItunes);
+        $('custom-search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchCustomSongsItunes(); });
+        $('custom-add-btn').addEventListener('click', () => {
+          const title = $('custom-title-input').value.trim();
+          const artist = $('custom-artist-input').value.trim();
+          const year = Number($('custom-year-input').value);
+          if (!title || !artist || !year || year < 1950 || year > CURRENT_YEAR + 1) {
+            showToast('Enter a valid Title, Artist, and Year.', 'warning');
+            return;
+          }
+          state.customSongs.push({ id: 'custom-' + Date.now(), title, artist, year, decade: (Math.floor(year / 10) * 10) + 's', previewUrl: null, artworkUrl: null });
+          $('custom-title-input').value = '';
+          $('custom-artist-input').value = '';
+          $('custom-year-input').value = '';
+          saveCustomSongs();
+          renderCustomSongsList();
+          updateSongCountBadge();
+          showToast('Added "' + title + '" to custom pool!', 'success');
+        });
+
+        $('audio-toggle-btn').addEventListener('click', () => {
+          if (!state.currentSong || !state.currentSong.previewUrl) {
+            showToast('No preview audio available for this track.', 'warning');
+            return;
+          }
+          if (audioEl.src !== state.currentSong.previewUrl) {
+            audioEl.src = state.currentSong.previewUrl;
+            audioEl.load();
+          }
+          if (audioEl.paused) {
+            audioEl.play().catch(() => {
+              showToast('Could not start audio playback. Try tapping Play again or use Free Skip.', 'error');
+            });
+          } else {
+            audioEl.pause();
+          }
+        });
+        $('audio-replay-btn').addEventListener('click', () => {
+          if (!state.currentSong || !state.currentSong.previewUrl) return;
+          if (audioEl.src !== state.currentSong.previewUrl) {
+            audioEl.src = state.currentSong.previewUrl;
+            audioEl.load();
+          }
+          audioEl.currentTime = 0;
+          audioEl.play().catch(() => {
+            showToast('Could not replay audio. Try tapping Play on the vinyl.', 'error');
+          });
+        });
+        $('audio-replay-btn').addEventListener('click', () => {
+          if (!state.currentSong || !state.currentSong.previewUrl) return;
+          audioEl.currentTime = 0;
+          audioEl.play().catch(() => {});
+        });
+
+        $('skip-token-btn').addEventListener('click', () => {
+          const player = state.players[state.currentPlayerIndex];
+          if (player.tokens < 1) { showToast('You need at least 1 token to skip!', 'warning'); return; }
+          player.tokens -= 1;
+          showToast(player.name + ' spent 1 token to skip.', 'info');
+          loadNextTurnSong();
+        });
+        $('skip-noaudio-btn').addEventListener('click', () => {
+          showToast('Skipped track with no preview audio.', 'info');
+          loadNextTurnSong();
+        });
+        $('trade-tokens-btn').addEventListener('click', () => {
+          const player = state.players[state.currentPlayerIndex];
+          if (state.phase !== 'placing' || !player || player.tokens < 5 || state.deck.length === 0) return;
+          player.tokens -= 5;
+          const drawn = state.deck.pop();
+          player.timeline.push({ ...drawn });
+          player.timeline.sort((a, b) => a.year - b.year);
+          $('deck-remaining-count').textContent = String(state.deck.length);
+          renderScoreboard();
+          renderTimeline();
+          updateTradeButtonVisibility();
+          showToast(player.name + ' traded 5 tokens for "' + drawn.title + '" (' + drawn.year + ')!', 'success');
+          if (player.timeline.length >= state.targetCards) endGame();
+        });
+
+        $('open-challenge-btn').addEventListener('click', openChallengeModal);
+        $('close-challenge-modal-btn').addEventListener('click', () => $('challenge-modal').classList.add('hidden'));
+        $('confirm-challenge-btn').addEventListener('click', () => {
+          if (!selectedChallengerId || selectedChallengeSlot === null) { showToast('Select a challenger and a slot first.', 'warning'); return; }
+          const player = state.players.find(p => p.id === selectedChallengerId);
+          if (!player || player.tokens < 1) return;
+          player.tokens -= 1;
+          state.bets.push({ playerId: player.id, playerName: player.name, slot: selectedChallengeSlot, yearGuess: null });
+          $('challenge-modal').classList.add('hidden');
+          $('change-placement-btn').classList.add('hidden');
+          renderScoreboard();
+          renderActiveBets();
+          showToast(player.name + ' challenged ' + getSlotLabel(state.players[state.currentPlayerIndex].timeline, selectedChallengeSlot) + '!', 'warning');
+        });
+        $('change-placement-btn').addEventListener('click', () => {
+          state.phase = 'placing';
+          state.lockedSlot = null;
+          $('challenge-window-banner').classList.add('hidden');
+          $('phase-badge').textContent = 'Listen & Place';
+          $('skip-token-btn').classList.remove('hidden');
+          updateTradeButtonVisibility();
+          renderTimeline();
+        });
+        $('reveal-card-btn').addEventListener('click', attemptReveal);
+
+        $('confirm-tiebreaker-btn').addEventListener('click', () => {
+          const activeTimeline = state.players[state.currentPlayerIndex].timeline;
+          const inputs = Array.from(document.querySelectorAll('.tb-year-input'));
+          const usedYearsBySlot = {};
+          const pendingGuesses = [];
+
+          for (const input of inputs) {
+            const slot = Number(input.dataset.slot);
+            const bet = state.bets.find(b => b.playerId === input.dataset.playerId);
+            const val = Number(input.value);
+            const bounds = getSlotYearBounds(activeTimeline, slot);
+
+            if (!Number.isInteger(val) || val < bounds.min || val > bounds.max) {
+              showToast((bet ? bet.playerName + ': ' : '') + 'Enter a valid year between ' + bounds.min + ' and ' + bounds.max + ' for ' + getSlotLabel(activeTimeline, slot) + '.', 'error');
+              input.focus();
+              return;
+            }
+
+            if (!usedYearsBySlot[slot]) usedYearsBySlot[slot] = new Set();
+            if (usedYearsBySlot[slot].has(val)) {
+              showToast('Duplicate year ' + val + ' in ' + getSlotLabel(activeTimeline, slot) + '! Each challenger must enter a different year.', 'error');
+              input.focus();
+              return;
+            }
+            usedYearsBySlot[slot].add(val);
+            pendingGuesses.push({ bet, val });
+          }
+
+          pendingGuesses.forEach(({ bet, val }) => {
+            if (bet) bet.yearGuess = val;
+          });
+          $('tiebreaker-modal').classList.add('hidden');
+          performReveal();
+        });
+
+        $('bonus-token-btn').addEventListener('click', () => {
+          if (state.bonusClaimed) return;
+          state.bonusClaimed = true;
+          const player = state.players[state.currentPlayerIndex];
+          player.tokens += 1;
+          renderScoreboard();
+          updateTradeButtonVisibility();
+          $('bonus-token-btn').classList.add('hidden');
+          showToast('+1 Bonus Token awarded to ' + player.name + '!', 'warning');
+        });
+
+        $('next-turn-btn').addEventListener('click', () => {
+          const winner = state.players.find(p => p.timeline.length >= state.targetCards);
+          if (winner) { endGame(); return; }
+          state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+          loadNextTurnSong();
+        });
+
+        // Auto-build the 804-track Billboard Top 40 default library on first launch if none is saved yet
+        try {
+          if (!localStorage.getItem(STORAGE_KEY_CATALOG)) {
+            $('rebuild-catalog-btn').click();
+          }
+        } catch (_) {}
+      });
+    })();
+  </script>
+</body>
+</html>
