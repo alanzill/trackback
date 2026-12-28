@@ -92,7 +92,7 @@
         <div class="min-w-0">
           <h1 class="text-lg sm:text-xl font-black tracking-tight bg-gradient-to-r from-white via-purple-200 to-cyan-200 bg-clip-text text-transparent truncate">
             TrackBack
-            <span id="app-version-badge" class="ml-1.5 px-1.5 py-0.5 rounded-md bg-white/10 border border-white/15 text-[9px] font-bold text-purple-200 tracking-normal align-middle">v7.2 &bull; 2026-12-28 13:14</span>
+            <span id="app-version-badge" class="ml-1.5 px-1.5 py-0.5 rounded-md bg-white/10 border border-white/15 text-[9px] font-bold text-purple-200 tracking-normal align-middle">v7.7 &bull; 2026-12-28 13:35</span>
           </h1>
           <p id="header-subtitle" class="text-[10px] sm:text-xs text-purple-300/80 font-medium truncate">
             Music Timeline Party Game
@@ -101,9 +101,6 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <span id="header-region-pill" class="px-2.5 py-1.5 rounded-xl bg-purple-600/25 border border-purple-400/40 text-purple-200 text-[11px] font-black uppercase tracking-wider">
-          CA
-        </span>
         <button type="button" id="open-custom-songs-btn" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-zinc-200 transition flex items-center gap-1.5">
           <i class="fa-solid fa-plus text-cyan-400"></i>
           <span class="hidden sm:inline">Custom Songs</span>
@@ -275,9 +272,19 @@
               </p>
             </div>
             <div id="revealed-text-block" class="hidden space-y-1">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-sm font-black">
-                <i class="fa-solid fa-calendar-days"></i>
-                <span id="revealed-year">1984</span>
+              <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-sm font-black">
+                  <i class="fa-solid fa-calendar-days"></i>
+                  <span id="revealed-year">1984</span>
+                </div>
+                <div id="revealed-peak-pill" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 text-xs font-black">
+                  <i class="fa-solid fa-chart-line"></i>
+                  <span id="revealed-peak">Peak #1</span>
+                </div>
+                <div id="revealed-genre-pill" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-black">
+                  <i class="fa-solid fa-music"></i>
+                  <span id="revealed-genre">Pop</span>
+                </div>
               </div>
               <h3 id="revealed-title" class="text-2xl sm:text-3xl font-black text-white leading-tight">Song Title</h3>
               <p id="revealed-artist" class="text-sm sm:text-base text-purple-200 font-semibold">Artist Name</p>
@@ -419,7 +426,6 @@
       <div class="flex items-center justify-between">
         <h3 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
           <i class="fa-solid fa-music text-cyan-400"></i> Custom Songs
-          <span id="custom-region-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-purple-600/30 border border-purple-400/40 text-purple-200 uppercase">CA</span>
         </h3>
         <button type="button" id="close-custom-songs-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-300">
           <i class="fa-solid fa-xmark"></i>
@@ -757,6 +763,7 @@
           if (match) {
             song.previewUrl = match.previewUrl;
             song.artworkUrl = (match.artworkUrl100 || '').replace('100x100bb', '300x300bb') || song.artworkUrl;
+            song.genre = match.primaryGenreName || song.genre || null;
           }
         } catch (_) {}
         return song;
@@ -1014,7 +1021,7 @@
         if (state.currentSong.previewUrl) {
           audioEl.src = state.currentSong.previewUrl;
           audioEl.load();
-          $('audio-status-text').textContent = 'Playing 30-second preview — tap + PLACE HERE on your timeline.';
+          $('audio-status-text').textContent = 'Playing 30-second preview.  Tap + PLACE HERE on your timeline to place the song in the desired order.';
           $('skip-noaudio-btn').classList.add('hidden');
           const playPromise = audioEl.play();
           if (playPromise && typeof playPromise.catch === 'function') {
@@ -1214,6 +1221,22 @@
         $('revealed-title').textContent = song.title;
         $('revealed-artist').textContent = song.artist;
 
+        const genrePill = $('revealed-genre-pill');
+        if (song.genre) {
+          $('revealed-genre').textContent = song.genre;
+          genrePill.classList.remove('hidden');
+        } else {
+          genrePill.classList.add('hidden');
+        }
+
+        const peakPill = $('revealed-peak-pill');
+        if (song.peak) {
+          $('revealed-peak').textContent = 'Peak #' + song.peak;
+          peakPill.classList.remove('hidden');
+        } else {
+          peakPill.classList.add('hidden');
+        }
+
         $('challenge-window-banner').classList.add('hidden');
         $('reveal-outcome-banner').classList.remove('hidden');
         $('phase-badge').textContent = 'Revealed';
@@ -1232,15 +1255,15 @@
           const winner = state.players.find(p => p.id === winningBets[0].playerId);
           winner.timeline.push({ ...song });
           $('outcome-headline').textContent = winner.name + ' Stole the Card!';
-          $('outcome-subtext').textContent = activePlayer.name + ' missed, and ' + winner.name + ' nailed the challenge!';
+          $('outcome-subtext').textContent = activePlayer.name + ' missed the slot, and ' + winner.name + ' nailed the challenge!';
         } else if (winningBets.length > 1) {
-          const valid = winningBets.filter(b => b.yearGuess !== null && b.yearGuess <= song.year);
-          if (valid.length > 0) {
-            valid.sort((a, b) => (song.year - a.yearGuess) - (song.year - b.yearGuess));
-            const winner = state.players.find(p => p.id === valid[0].playerId);
+          const validGuesses = winningBets.filter(b => b.yearGuess !== null && b.yearGuess <= song.year);
+          if (validGuesses.length > 0) {
+            validGuesses.sort((a, b) => (song.year - a.yearGuess) - (song.year - b.yearGuess));
+            const winner = state.players.find(p => p.id === validGuesses[0].playerId);
             winner.timeline.push({ ...song });
             $('outcome-headline').textContent = winner.name + ' Won the Tiebreaker!';
-            $('outcome-subtext').textContent = 'Guessed ' + valid[0].yearGuess + ' (closest without going over ' + song.year + ')!';
+            $('outcome-subtext').textContent = 'Guessed ' + validGuesses[0].yearGuess + ' (closest without going over ' + song.year + ')!';
           } else {
             $('outcome-headline').textContent = 'Card Discarded (All Went Over)';
             $('outcome-subtext').textContent = 'Every tied challenger guessed above ' + song.year + '.';
@@ -1420,6 +1443,8 @@
                       title: entry.title,
                       year: entry.year,
                       decade: dec.id,
+                      peak: entry.peak,
+                      genre: null,
                       previewUrl: null,
                       artworkUrl: null,
                     });
